@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -247,11 +248,162 @@ internal static class ClawdRegression
     {
         try
         {
+            if (eventName == "screen_opened")
+            {
+                _shellScreenSeen = true;
+                SmokeLog.Assert(
+                    Prefix + "shell.screen_opened",
+                    expected: true,
+                    actual: true,
+                    note: "the per-act relic screen actually reached the screen node");
+            }
+
             SmokeLog.Event(Prefix + "shell", new { @event = eventName });
         }
         catch (Exception e)
         {
             SmokeLog.Error("regression.shell note failed: " + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Called when the act advances: if the act's shell offer was armed but no relic screen was ever
+    /// observed, the offer was dropped. That is the failure the check exists for (the screen used to
+    /// be opened mid-combat and killed by the combat's cancellation token), and without this branch a
+    /// dropped offer produces no verdict at all - indistinguishable from "the act never reached its
+    /// first non-Ancient room".
+    /// </summary>
+    internal static void NoteActAdvanced(int act)
+    {
+        try
+        {
+            if (_shellScreenSeen || _shellFailureReported)
+            {
+                return;
+            }
+
+            // The precise signal: the Clawd mod writes ChoiceAct on the player's SystemPromptBase
+            // relic when it ARMS the offer, before the screen opens. If the value already covers this
+            // act but no screen was ever observed, the offer was armed and then dropped - the exact
+            // past failure. Without that write the act simply never reached its first non-Ancient
+            // room, which is not a defect.
+            int? armedAct = ReadArmedShellAct();
+            if (armedAct is null || armedAct < act)
+            {
+                return;
+            }
+
+            _shellFailureReported = true;
+            SmokeLog.Assert(
+                Prefix + "shell.screen_opened",
+                expected: true,
+                actual: false,
+                note: "the offer was armed for act " + armedAct + " but no relic screen was observed");
+        }
+        catch (Exception e)
+        {
+            SmokeLog.Error("regression.NoteActAdvanced failed: " + e.Message);
+        }
+    }
+
+    private static bool _shellScreenSeen;
+    private static bool _shellFailureReported;
+
+    /// <summary>
+    /// The act for which the Clawd mod has already armed its shell offer, or null when the relic is
+    /// absent (C version, or no starter relic yet). Read by reflection from
+    /// <c>SystemPromptBase.ChoiceAct</c> - the field the mod writes immediately before queueing the
+    /// screen, so a non-null value proves the offer was armed.
+    /// </summary>
+    private static int? ReadArmedShellAct()
+    {
+        try
+        {
+            Type? relicType = FindType("Clawd.ClawdCode.Relics.SystemPromptBase");
+            if (relicType == null)
+            {
+                return null;
+            }
+
+            // Walk every loaded relic instance the player owns: RelicModel instances are registered
+            // with ModelDb, and the owner is reachable from the relic.
+            foreach (object relic in EnumerateRelics())
+            {
+                if (!relicType.IsInstanceOfType(relic))
+                {
+                    continue;
+                }
+
+                FieldInfo? field = AccessTools.Field(relicType, "ChoiceAct")
+                                    ?? AccessTools.Field(relicType, "_choiceAct");
+                if (field?.GetValue(relic) is int value)
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Every relic instance reachable from the local player's run state. Uses reflection because the
+    /// Clawd types are resolved by name here; returns empty on any failure.
+    /// </summary>
+    private static IEnumerable<object> EnumerateRelics()
+    {
+        object? run = null;
+        try
+        {
+            Type? manager = FindType("MegaCrit.Sts2.Core.Runs.RunManager");
+            PropertyInfo? instance = manager?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+            object? mgr = instance?.GetValue(null);
+            MethodInfo? getState = mgr == null
+                ? null
+                : AccessTools.Method(mgr.GetType(), "DebugOnlyGetState");
+            run = getState?.Invoke(mgr, null);
+        }
+        catch
+        {
+            // Fall through to the empty result.
+        }
+
+        if (run == null)
+        {
+            yield break;
+        }
+
+        // runState.Players -> player.Relics, each step guarded.
+        object? players = AccessTools.Property(run.GetType(), "Players")?.GetValue(run);
+        if (players is not IEnumerable playerList)
+        {
+            yield break;
+        }
+
+        foreach (object? player in playerList)
+        {
+            if (player == null)
+            {
+                continue;
+            }
+
+            object? relics = AccessTools.Property(player.GetType(), "Relics")?.GetValue(player);
+            if (relics is not IEnumerable relicList)
+            {
+                continue;
+            }
+
+            foreach (object? relic in relicList)
+            {
+                if (relic != null)
+                {
+                    yield return relic;
+                }
+            }
         }
     }
 

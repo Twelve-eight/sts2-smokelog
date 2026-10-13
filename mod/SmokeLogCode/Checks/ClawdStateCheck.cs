@@ -42,6 +42,30 @@ internal static class ClawdStateCheck
     private static bool _probeFailedReported;
     private static bool _migrationChecked;
 
+    /// <summary>The current act index (1-based), or 0 when it cannot be read.</summary>
+    private static int CurrentActIndex()
+    {
+        try
+        {
+            Type? manager = FindType("MegaCrit.Sts2.Core.Runs.RunManager");
+            PropertyInfo? instance = manager?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+            object? mgr = instance?.GetValue(null);
+            MethodInfo? getState = mgr == null ? null : AccessTools.Method(mgr.GetType(), "DebugOnlyGetState");
+            object? run = getState?.Invoke(mgr, null);
+            if (run == null)
+            {
+                return 0;
+            }
+
+            object? value = AccessTools.Property(run.GetType(), "CurrentActIndex")?.GetValue(run);
+            return value is int act ? act + 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     /// <summary>Cached Clawd entry points, resolved once on first use. Null when Clawd is absent.</summary>
     private static Type? _tokensType;
     private static Type? _memoryType;
@@ -89,6 +113,9 @@ internal static class ClawdStateCheck
             int pendingAgents = CallInt(_agentsCount, player) ?? 0;
             Regression.ClawdRegression.NoteQueueDepth(pendingAgents, __instance.TurnNumber);
             Regression.ClawdRegression.NotePendingTimeout(pendingAgents, __instance.TurnNumber);
+            // Shell-offer check: reports a dropped offer once the act index has moved past the act the
+            // offer was armed for (see the method's doc for why the armed value is the trigger).
+            Regression.ClawdRegression.NoteActAdvanced(CurrentActIndex());
 
             SmokeLog.Event("clawd_state", new
             {
