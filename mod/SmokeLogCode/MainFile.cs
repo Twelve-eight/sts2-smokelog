@@ -52,6 +52,7 @@ public partial class MainFile : Node
                          typeof(Checks.TurnCheck),
                          typeof(Checks.ClawdStateCheck),
                          typeof(Regression.ShellScreenHook),
+                         typeof(Regression.CombatEndHook),
                          typeof(Checks.GameExitCheck),
                      })
             {

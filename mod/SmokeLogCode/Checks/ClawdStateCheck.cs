@@ -86,7 +86,9 @@ internal static class ClawdStateCheck
 
             // Regression: the delegate chain is verified from the pending count (a delegation that
             // was queued must later resolve); see Regression/ClawdRegression.cs.
-            Regression.ClawdRegression.NoteQueueDepth(CallInt(_agentsCount, player) ?? 0, __instance.TurnNumber);
+            int pendingAgents = CallInt(_agentsCount, player) ?? 0;
+            Regression.ClawdRegression.NoteQueueDepth(pendingAgents, __instance.TurnNumber);
+            Regression.ClawdRegression.NotePendingTimeout(pendingAgents, __instance.TurnNumber);
 
             SmokeLog.Event("clawd_state", new
             {
@@ -115,6 +117,35 @@ internal static class ClawdStateCheck
                 _probeFailedReported = true;
                 SmokeLog.Error("clawd_state observer failed (reported once): " + e.GetType().Name + ": " + e.Message);
             }
+        }
+    }
+
+    /// <summary>
+    /// The pending-delegation count for the combat's local player, or 0 when Clawd is absent, the
+    /// state is unreadable, or the probe fails. Public so the combat-end regression observer can ask
+    /// the same question without a second copy of the reflection setup.
+    /// </summary>
+    internal static int PendingAgents(ICombatState? combatState)
+    {
+        try
+        {
+            if (combatState is not PlayerCombatState playerState)
+            {
+                return 0;
+            }
+
+            Player? player = PlayerOf(playerState);
+            if (player == null)
+            {
+                return 0;
+            }
+
+            Resolve();
+            return CallInt(_agentsCount, player) ?? 0;
+        }
+        catch
+        {
+            return 0;
         }
     }
 

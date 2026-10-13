@@ -90,10 +90,21 @@ internal static class ClawdRegression
     }
 
     /// <summary>
-    /// Called by the per-turn state observer with the current pending-delegation count. The chain is
-    /// verified when, after a delegation source was played, the queue went above zero (the delegation
-    /// was accepted) and later came back to zero (the engine resolved it) - the exact behaviour the
-    /// missing turn-end drain broke. Emits one verdict per session.
+    /// Called by the per-turn state observer with the current pending-delegation count.
+    ///
+    /// <para>
+    /// <b>Pass</b> when, after a delegation source was played, the queue went above zero (the
+    /// delegation was accepted) and later returned to zero (the engine resolved it) - exactly the
+    /// behaviour the missing turn-end drain broke.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Fail</b> when the queue is still holding a delegation after the grace window
+    /// (<see cref="PendingGraceTurns"/> turn starts with no change). Without this the check would be
+    /// silent on the very defect it exists to catch: a delegation that is queued and never resolved
+    /// would simply never reach the pass branch, and "no verdict" reads the same as "not exercised".
+    /// The verdict is emitted once and stops the check.
+    /// </para>
     /// </summary>
     internal static void NoteQueueDepth(int agents, int turn)
     {
@@ -107,6 +118,7 @@ internal static class ClawdRegression
             if (agents > 0)
             {
                 _sawPending = true;
+                _pendingSinceTurn ??= turn;
                 return;
             }
 
@@ -115,6 +127,7 @@ internal static class ClawdRegression
                 return;
             }
 
+            // The queue drained: the engine resolved the delegation.
             _chainVerified = true;
             SmokeLog.Assert(
                 Prefix + "delegate.chain",
@@ -128,9 +141,77 @@ internal static class ClawdRegression
         }
     }
 
+    /// <summary>
+    /// Turn starts a delegation may sit in the queue before the check reports a failure. One full
+    /// turn is enough for the A-version turn-end drain (the card is played, then the drain runs at
+    /// that turn's end); the margin covers a delegation made after the drain point, which the engine
+    /// resolves on the next turn.
+    /// </summary>
+    private const int PendingGraceTurns = 3;
+
     private static bool _delegationArmed;
     private static bool _sawPending;
     private static bool _chainVerified;
+    private static int? _pendingSinceTurn;
+
+    /// <summary>
+    /// Called when a combat ends: if a delegation is still queued, the chain failed. Emitted once per
+    /// session and stops the check, so a genuine defect produces a FAIL row instead of silence.
+    /// </summary>
+    internal static void NoteCombatEnded(int agents)
+    {
+        try
+        {
+            if (!_delegationArmed || _chainVerified || !_sawPending || agents <= 0)
+            {
+                return;
+            }
+
+            _chainVerified = true;
+            SmokeLog.Assert(
+                Prefix + "delegate.chain",
+                expected: true,
+                actual: false,
+                note: "a delegation was queued but never resolved before the combat ended (queue still holds "
+                    + agents + ")");
+        }
+        catch (Exception e)
+        {
+            SmokeLog.Error("regression.NoteCombatEnded failed: " + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// The per-turn grace check, called alongside <see cref="NoteQueueDepth"/>: a queue that has been
+    /// non-empty for more than <see cref="PendingGraceTurns"/> turn starts is a failure.
+    /// </summary>
+    internal static void NotePendingTimeout(int agents, int turn)
+    {
+        try
+        {
+            if (!_delegationArmed || _chainVerified || _pendingSinceTurn is null || agents <= 0)
+            {
+                return;
+            }
+
+            if (turn - _pendingSinceTurn.Value < PendingGraceTurns)
+            {
+                return;
+            }
+
+            _chainVerified = true;
+            SmokeLog.Assert(
+                Prefix + "delegate.chain",
+                expected: true,
+                actual: false,
+                note: "a delegation stayed queued for " + (turn - _pendingSinceTurn.Value)
+                    + " turns (still " + agents + " pending at turn " + turn + ")");
+        }
+        catch (Exception e)
+        {
+            SmokeLog.Error("regression.NotePendingTimeout failed: " + e.Message);
+        }
+    }
 
     /// <summary>
     /// The A-version cards that create a delegation. Names are matched by entry so the suite keeps
