@@ -19,10 +19,12 @@ import os
 import sys
 
 CHECKS = {
-    "regression.delegate.chain": "委派链：被委派的牌最终被自动打出",
+    "regression.delegate.chain": "委派链：被委派的牌最终被引擎结算",
     "regression.migration.token_cap": "存档迁移：旧 30 上限已迁移到 60",
+    "regression.shell.screen_opened": "外壳三选一：每层屏幕实际弹出",
 }
-SCREEN_EVENT = "regression.shell"
+# Event-only rows (no pass/fail of their own) that still count as evidence of exercise.
+EVENT_ROWS = {"regression.delegate": "委派来源牌被打出（链路已武装）"}
 
 
 def read_rows(path: str) -> list[dict]:
@@ -45,17 +47,15 @@ def evaluate(path: str) -> tuple[int, int, list[str]]:
     lines: list[str] = [f"# Regression verdict - {os.path.basename(path)}", ""]
 
     seen: dict[str, dict] = {}
-    screen_opened = False
+    exercised: set[str] = set()
     for r in rows:
-        if r.get("kind") != "checkpoint":
-            continue
         cid = r.get("id", "")
-        if cid in CHECKS:
+        if r.get("kind") == "checkpoint" and cid in CHECKS:
             seen[cid] = r
-        elif cid == SCREEN_EVENT and r.get("event") == "screen_opened":
-            screen_opened = True
+        elif cid in EVENT_ROWS:
+            exercised.add(cid)
 
-    if not seen and not screen_opened:
+    if not seen and not exercised:
         lines.append("_no regression checks ran in this session_")
         lines.append("")
         lines.append(
@@ -67,7 +67,13 @@ def evaluate(path: str) -> tuple[int, int, list[str]]:
     for cid, label in CHECKS.items():
         row = seen.get(cid)
         if row is None:
-            lines.append(f"- **SKIP** {label} — 本次会话未触发")
+            # No verdict row. Say whether the mechanism was at least exercised, so a SKIP caused by
+            # "never triggered" is distinguishable from one caused by a silent check.
+            hint = ""
+            for ev, ev_label in EVENT_ROWS.items():
+                if ev in exercised and cid.startswith(ev):
+                    hint = f"（{ev_label}，但无判定行）"
+            lines.append(f"- **SKIP** {label} — 本次会话未触发{hint}")
             continue
         ok = bool(row.get("pass"))
         if ok:
@@ -78,12 +84,6 @@ def evaluate(path: str) -> tuple[int, int, list[str]]:
             lines.append(
                 f"- **FAIL** {label} — expected={row.get('expected')!r} actual={row.get('actual')!r}"
             )
-
-    if screen_opened:
-        passed += 1
-        lines.append("- **PASS** 外壳三选一：屏幕实际弹出（regression.shell screen_opened）")
-    else:
-        lines.append("- **SKIP** 外壳三选一 — 本次会话未走到首个非先古房间")
 
     # Error rows are not regression failures but are worth surfacing.
     errors = [r for r in rows if r.get("kind") == "error"]
