@@ -91,6 +91,10 @@ internal static class ClawdStateCheck
             SmokeLog.Event("clawd_state", new
             {
                 @event = "turn_start",
+                // Which Clawd build produced these numbers. The same probe means different things per
+                // version: A's token cap is the ruled 60, B's 30 is its own budget default, and C's
+                // 30 is dead code left in the file (C has no token system at all).
+                version = DetectVersion(),
                 turn = __instance.TurnNumber,
                 tokens = CallInt(_tokensGet, player),
                 tokens_max = CallInt(_tokensMax, player),
@@ -153,6 +157,47 @@ internal static class ClawdStateCheck
         _agentsCount = PublicStatic(_agentsType, "Count", typeof(Player));
         _agentsCap = PublicStatic(_agentsType, "Cap", typeof(Player));
         _anomaliesGet = PublicStatic(_anomaliesType, "Get", typeof(Player));
+    }
+
+    /// <summary>
+    /// Which Clawd mechanics are active: "a" (neither toggle set), "b", "c", "bc" (should not happen),
+    /// or "none" when no Clawd build is loaded. Read from the version toggles by name so the mod keeps
+    /// its no-compile-time-dependency rule.
+    /// </summary>
+    private static string DetectVersion()
+    {
+        bool b = ToggleEnabled("Clawd.ClawdCode.B.BVersion");
+        bool c = ToggleEnabled("Clawd.ClawdCode.C.CVersion");
+        if (b && c)
+        {
+            return "bc";
+        }
+
+        if (b)
+        {
+            return "b";
+        }
+
+        if (c)
+        {
+            return "c";
+        }
+
+        return FindType("Clawd.ClawdCode.Core.ClawdTokens") != null ? "a" : "none";
+    }
+
+    private static bool ToggleEnabled(string typeName)
+    {
+        try
+        {
+            Type? type = FindType(typeName);
+            PropertyInfo? prop = type?.GetProperty("Enabled", BindingFlags.Public | BindingFlags.Static);
+            return prop?.GetValue(null) is bool enabled && enabled;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static Type? FindType(string fullName)

@@ -205,12 +205,21 @@ internal static class ClawdRegression
             // (ClawdTokens.DefaultMax is not its cap source), so a 30 there is correct, not a broken
             // migration - the check would be a false failure. Detect the version by the toggle the
             // mods expose and skip rather than assert.
+            // Only the A-version ruling moved this cap to 60. B runs its own budget pipeline and C
+            // has no token system at all (its ClawdTokens is dead code left in the file), so a 30 in
+            // either is correct - asserting there would be a false failure.
             bool isBVersion = IsVersionEnabled("Clawd.ClawdCode.B.BVersion");
-            if (isBVersion)
+            bool isCVersion = IsVersionEnabled("Clawd.ClawdCode.C.CVersion");
+            if (isBVersion || isCVersion)
             {
                 SmokeLog.Event(
                     Prefix + "migration",
-                    new { @event = "skip", reason = "B version active; the 60-cap ruling does not apply", cap });
+                    new
+                    {
+                        @event = "skip",
+                        reason = (isBVersion ? "B" : "C") + " version active; the 60-cap ruling does not apply",
+                        cap,
+                    });
                 return;
             }
 
