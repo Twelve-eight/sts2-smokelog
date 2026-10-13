@@ -1,0 +1,65 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1" InitialTargets="CheckDependencyPaths">
+    <Import Project=".\Sts2PathDiscovery.props"/>
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>true</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <Publicize>True</Publicize>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+        <AppOutputBase>$(MSBuildProjectDirectory)\</AppOutputBase>
+        <PathMap>$(AppOutputBase)=.\</PathMap>
+        <GodotDisabledSourceGenerators>GodotPluginsInitializer</GodotDisabledSourceGenerators>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <!-- Disable architecture mismatch warning; mods are ideally built for all platforms (MSIL)
+             while the local StS2 version will be for the specific platform.
+             STS002 (localization files as AdditionalFiles) does not apply: SmokeLog registers no
+             models, so it ships no localization tables. -->
+        <NoWarn>$(NoWarn);MSB3270;STS002</NoWarn>
+    </PropertyGroup>
+
+    <!--
+      BUILD OUTPUT BOUNDARY (AGENTS.md 2b + this task's hard rule):
+      nothing in this project may write into a game install. There is deliberately no
+      CopyToModsFolderOnBuild / GodotPublish / deploy target at all, so a plain `dotnet build`
+      cannot deploy. Deployment is a separate, explicit, main-session step; this csproj never
+      deploys. Output and intermediate paths are pinned under G:\omp works\.tmp\smokelog-build
+      by Directory.Build.props (see the header there for the /p: flags that also pin restore).
+    -->
+    <PropertyGroup>
+        <MSBuildProjectExtensionsPath Condition="'$(MSBuildProjectExtensionsPath)' == ''">$(SmokeLogBuildRoot)obj\</MSBuildProjectExtensionsPath>
+    </PropertyGroup>
+
+    <ItemGroup Condition="Exists('$(Sts2DataDir)')" >
+        <Reference Include="0Harmony">
+            <HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="sts2">
+            <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup Condition="$(Publicize)">
+        <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="All"/>
+        <Publicize Include="sts2" IncludeVirtualMembers="false" IncludeCompilerGeneratedMembers="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Alchyr.Sts2.ModAnalyzers" Version="*" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="SmokeLog.json" />
+        <None Condition="Exists('Directory.Build.props')" Include="Directory.Build.props"/>
+    </ItemGroup>
+
+    <Target Name="CheckDependencyPaths" >
+        <Error
+                Text=" Slay the Spire 2 data not found at path '$(Sts2DataDir)'"
+                Condition="'$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)')" />
+    </Target>
+</Project>

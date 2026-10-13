@@ -1,0 +1,40 @@
+<Project>
+    <!--
+      ============================ BUILD OUTPUT BOUNDARY ============================
+      Same boundary as the sibling standalone mods (sts2-clawd, sts2-forms): nothing
+      here may write into a game install, and C: must never be written to.
+
+      Why these live in Directory.Build.props instead of the .csproj: the Godot SDK
+      (Godot.NET.Sdk/4.5.1 Sdk.props) assigns OutputPath / BaseOutputPath /
+      IntermediateOutputPath UNCONDITIONALLY and very early. Directory.Build.props is
+      imported by Microsoft.Common.props AFTER that assignment, so this is the only
+      location where the pin actually wins.
+
+      A fully pinned build also needs the restore/obj directory pinned; pass it explicitly:
+        dotnet build SmokeLog.csproj -c Release `
+          /p:BaseIntermediateOutputPath="G:\omp works\.tmp\smokelog-build\obj\" `
+          /p:MSBuildProjectExtensionsPath="G:\omp works\.tmp\smokelog-build\obj\"
+      ==============================================================================
+    -->
+    <PropertyGroup>
+        <SmokeLogBuildRoot>G:\omp works\.tmp\smokelog-build\</SmokeLogBuildRoot>
+        <BaseOutputPath>$(SmokeLogBuildRoot)bin\</BaseOutputPath>
+        <OutputPath>$(SmokeLogBuildRoot)bin\$(Configuration)\</OutputPath>
+        <BaseIntermediateOutputPath>$(SmokeLogBuildRoot)obj\</BaseIntermediateOutputPath>
+        <IntermediateOutputPath>$(SmokeLogBuildRoot)obj\$(Configuration)\</IntermediateOutputPath>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <!--
+          MegaDot / Godot 4.5.1 mono executable used for export-pack when publishing.
+          The C: path referenced by the upstream templates does not exist on this machine
+          and C: is off limits, so this stays empty. Only an explicit publish/export step
+          reads it; a plain `dotnet build` never does. SmokeLog declares has_pck=false, so
+          no .pck export is expected at all.
+        -->
+        <GodotPath Condition="'$(GodotPath)' == ''"></GodotPath>
+        <!-- If sts2 is not found automatically, uncomment and set it manually.
+             Sts2PathDiscovery.props deliberately has no Steam fallback. -->
+        <!-- <Sts2Path>?</Sts2Path> -->
+    </PropertyGroup>
+</Project>
