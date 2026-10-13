@@ -71,3 +71,42 @@
 - 仓库 `https://github.com/Twelve-eight/sts2-smokelog`，`master` = `023dc23`，0 未推送。
 - 部署位置：`E:\sts2smokeA\mods\SmokeLog\` + `E:\sts2smokeB\mods\SmokeLog\`。
 - 未做：无。所有 review 缺陷已修，实机验证通过。
+
+### 2026-10-14 回归检查的严重设计缺陷修复 + 首个实机 PASS
+
+#### 缺陷：两个检查只能 PASS，永不 FAIL
+
+**问题**（由外部审查指出，已核实）：故障发生时检查**静默**，与"未触发"不可区分 —— 静默被当成了通过。
+
+| 检查 | 原缺陷 | 修复 |
+|---|---|---|
+| `regression.delegate.chain` | 只在「armed && sawPending && 队列回 0」时断言，其余分支全部 `return`。委派入队后**永不结算**（正是它要防的故障）→ **零输出** | 补两条 FAIL 路径：`NotePendingTimeout`（队列非空超 3 个回合）、`NoteCombatEnded`（新增 `CombatEndHook` on `Hook.AfterCombatEnd`：战斗结束时队列仍有委派）。两者各产出一行 FAIL 并停止检查（`b8e335c`） |
+| `regression.shell` | 只记 `screen_opened`，屏幕被丢弃时零输出 | 读精确信号：mod 在 arm offer 前把 `ChoiceAct` 写进玩家的 `SystemPromptBase` 遗物，所以「该值已覆盖当前 act 但从未观察到屏幕」= offer 被丢弃 → FAIL。用反射读（无编译依赖）。同时把 PASS 变成真正的 checkpoint 行 `regression.shell.screen_opened`（`2581b4b`） |
+
+**另**：`regression-check.py` 现在**区分"检查静默"与"未触发"** —— 对无判定行的检查，若其事件行出现过（如 `regression.delegate` 的 `source_played`），会提示"机制已触发但无判定行"（`73f7f5b`）。
+
+#### 其他修复
+
+- **迁移检查对 C 版误报**：C 版无词元系统，`ClawdTokens.Max==30` 是正确的（残留代码）。现在同时读 `CVersion.Enabled` 并报 skip（`217657b`）。
+- **版本标签**：每条 `clawd_state` 行现在带 `version: a|b|c|none`（从 toggle 反射读），否则同一个数值探针在三个版本下含义不同、无法解读（`217657b`）。
+- **委派链信号改队列深度**：原用 `!isAutoPlay` 识别"玩家自己打的委派牌"，但 AutoSlay **每张牌**都走 auto-play 路径（实测 344/344 全是 `auto_play=true`），永不触发。改为：打出委派来源 → 队列 >0 → 回到 0（`3286185`）。
+
+#### 首个实机 PASS
+
+`VA1` 会话（A 版，AutoSlay）：
+```
+{"kind":"checkpoint","id":"regression.migration.token_cap","pass":true,"note":"ClawdTokens.Max=60 ..."}
+{"kind":"checkpoint","id":"regression.shell.screen_opened","pass":true,"note":"the per-act relic screen actually reached the screen node"}
+```
+- `clawd_state` 行带 `version: a` ✓
+- AutoSlay 日志：`Handling screen: NChooseARelicSelection` → `Selecting relic` → `Finished screen`（引擎内置 handler，无需改动）
+- **委派链行仍未产出**：该局太短（26 张牌、7 回合）未打到委派牌
+
+#### 部署
+
+`E:\sts2smokeA\mods\SmokeLog\` + `E:\sts2smokeB\mods\SmokeLog\`（最新 DLL）。
+
+#### 未闭合
+
+- 委派链检查的**实机验证**（需一局打到委派牌）
+- 外壳检查 FAIL 路径的实机验证（需一局真的丢弃屏幕）
