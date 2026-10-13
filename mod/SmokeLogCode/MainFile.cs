@@ -50,6 +50,7 @@ public partial class MainFile : Node
                          typeof(Checks.PowerAppliedCheck),
                          typeof(Checks.RelicTriggeredCheck),
                          typeof(Checks.TurnCheck),
+                         typeof(Checks.ClawdStateCheck),
                          typeof(Checks.GameExitCheck),
                      })
             {
