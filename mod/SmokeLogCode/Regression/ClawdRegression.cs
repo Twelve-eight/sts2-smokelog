@@ -39,6 +39,9 @@ internal static class ClawdRegression
 {
     private const string Prefix = "regression.";
 
+    /// <summary>The pre-ruling token cap; seeing it after a load means the migration did not run.</summary>
+    private const int LegacyTokenCap = 30;
+
     private static bool _installed;
     private static readonly HashSet<string> _delegatedCardEntries = new(StringComparer.Ordinal);
     private static int _delegatedPlaysSeen;
@@ -130,9 +133,9 @@ internal static class ClawdRegression
             _delegatedPlaysSeen++;
             SmokeLog.Assert(
                 Prefix + "delegate.chain",
-                expected: "delegated card is auto-played",
-                actual: "auto-played " + card.Id.Entry,
-                note: "delegated plays seen: " + _delegatedPlaysSeen);
+                expected: true,
+                actual: true,
+                note: "delegated card " + card.Id.Entry + " was auto-played; delegated plays seen: " + _delegatedPlaysSeen);
         }
         catch (Exception e)
         {
@@ -201,11 +204,14 @@ internal static class ClawdRegression
 
             object? value = max.Invoke(null, new object[] { player });
             int cap = value == null ? -1 : Convert.ToInt32(value);
+            // The invariant: the cap must not still be the legacy 30. Assert compares values, so the
+            // verdict is the boolean and the observed cap goes in the note.
+            bool migrated = cap != LegacyTokenCap;
             SmokeLog.Assert(
                 Prefix + "migration.token_cap",
-                expected: "cap != 30 (legacy value migrated to 60)",
-                actual: cap,
-                note: "ClawdTokens.Max; a legacy run left at 30 means the migration did not run");
+                expected: true,
+                actual: migrated,
+                note: "ClawdTokens.Max=" + cap + " (legacy " + LegacyTokenCap + " would mean the migration did not run)");
         }
         catch (Exception e)
         {
