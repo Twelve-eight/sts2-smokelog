@@ -68,9 +68,15 @@ SmokeLog.SessionStart(string character, int act, string room);
 ```
 
 **Harmony 自动钩子**（无需手动调用，默认开）：
-- `CardModel.OnPlayWrapper` postfix → 记录 `card_played`（牌 ID、费用、目标、回合、手牌数）
-- `PowerCmd.Apply` postfix → 记录 `power_applied`
-- `RelicModel` 触发 → 记录 `relic_triggered`
+实现时对设计目标做了修正（全部在 decompile 中实证，见 `docs/dev-reports/smokelog-impl.md`）：
+
+| 事件 | 实际 patch 目标 | 为什么不是最初设想 |
+|---|---|---|
+| `card_played` | `CombatHistory.CardPlayFinished(ICombatState, CardPlay)` | `CardModel.OnPlayWrapper` 是 `async Task`，postfix 会在首个 await 处提前返回 |
+| `power_applied` | `Creature.InvokePowerModified(PowerModel, int, bool)` | `PowerCmd.Apply<T>` 是 open generic（Harmony 不能 patch）且 async |
+| `relic_triggered` | `RelicModel.Flash(IEnumerable<Creature>)` | 语义是"遗物闪了"，商店/奖励界面的预览闪烁也会触发（8/9 调用点是 UI） |
+| `turn` | `PlayerCombatState.Phase` setter（进入 `PlayerTurnPhase.Play`） | 唯一精确的"玩家回合开始"信号 |
+| `session`/shutdown | `NGame._ExitTree` | 退出钩子 |
 - 回合边界 → 记录 `turn`
 
 ## 硬约束
