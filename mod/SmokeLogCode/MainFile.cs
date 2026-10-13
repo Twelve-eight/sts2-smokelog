@@ -51,7 +51,6 @@ public partial class MainFile : Node
                          typeof(Checks.RelicTriggeredCheck),
                          typeof(Checks.TurnCheck),
                          typeof(Checks.ClawdStateCheck),
-                         typeof(Regression.DelegateHook),
                          typeof(Regression.ShellScreenHook),
                          typeof(Checks.GameExitCheck),
                      })

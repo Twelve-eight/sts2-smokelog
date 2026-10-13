@@ -43,7 +43,6 @@ internal static class ClawdRegression
     private const int LegacyTokenCap = 30;
 
     private static bool _installed;
-    private static readonly HashSet<string> _delegatedCardEntries = new(StringComparer.Ordinal);
     private static int _delegatedPlaysSeen;
 
     /// <summary>Resolved once; null when the running build has no Clawd or no delegation.</summary>
@@ -63,22 +62,25 @@ internal static class ClawdRegression
     // ---------------------------------------------------------------- check 1: delegate chain
 
     /// <summary>
-    /// Entry point called from the card-played observer for EVERY play: records delegation sources and
-    /// reports when a previously delegated card comes back as an auto-play.
+    /// Entry point called from the card-played observer for EVERY play: a delegation source card
+    /// arms the chain, and the queue depth reported by <see cref="NoteQueueDepth"/> completes it.
     /// </summary>
     internal static void NotePlayed(CardModel card, bool isAutoPlay)
     {
         try
         {
-            if (isAutoPlay)
-            {
-                NoteAutoPlayed(card, true);
-                return;
-            }
-
+            // NOTE on the auto_play flag: a driver like AutoSlay plays EVERY card through the
+            // auto-play path, so it cannot tell a player's own play from an engine replay. The chain
+            // is therefore tracked by queue depth (see NoteQueueDepth), not by that flag.
             if (IsDelegationSource(card.Id.Entry))
             {
-                NoteDelegated(card);
+                _delegationArmed = true;
+                SmokeLog.Event(Prefix + "delegate", new
+                {
+                    @event = "source_played",
+                    card = card.Id.Entry,
+                    turn = card.Owner?.PlayerCombatState?.TurnNumber,
+                });
             }
         }
         catch (Exception e)
@@ -88,60 +90,55 @@ internal static class ClawdRegression
     }
 
     /// <summary>
+    /// Called by the per-turn state observer with the current pending-delegation count. The chain is
+    /// verified when, after a delegation source was played, the queue went above zero (the delegation
+    /// was accepted) and later came back to zero (the engine resolved it) - the exact behaviour the
+    /// missing turn-end drain broke. Emits one verdict per session.
+    /// </summary>
+    internal static void NoteQueueDepth(int agents, int turn)
+    {
+        try
+        {
+            if (!_delegationArmed || _chainVerified)
+            {
+                return;
+            }
+
+            if (agents > 0)
+            {
+                _sawPending = true;
+                return;
+            }
+
+            if (!_sawPending)
+            {
+                return;
+            }
+
+            _chainVerified = true;
+            SmokeLog.Assert(
+                Prefix + "delegate.chain",
+                expected: true,
+                actual: true,
+                note: "a delegation was queued and later resolved (queue returned to 0 by turn " + turn + ")");
+        }
+        catch (Exception e)
+        {
+            SmokeLog.Error("regression.NoteQueueDepth failed: " + e.Message);
+        }
+    }
+
+    private static bool _delegationArmed;
+    private static bool _sawPending;
+    private static bool _chainVerified;
+
+    /// <summary>
     /// The A-version cards that create a delegation. Names are matched by entry so the suite keeps
     /// working when the class names change; the C version has none of these and simply never triggers.
     /// </summary>
     private static bool IsDelegationSource(string entry) =>
         entry is "CLAWD-DELEGATE" or "CLAWD-LONG_TASK" or "CLAWD-OUTSOURCE"
             or "CLAWD-ROUTE" or "CLAWD-FORCED_ROUTING";
-
-    /// <summary>
-    /// Records that a card was delegated. Called by <see cref="DelegateHook"/> when a Clawd delegation
-    /// card resolves; the engine then auto-plays it on a later turn.
-    /// </summary>
-    internal static void NoteDelegated(CardModel card)
-    {
-        try
-        {
-            _delegatedCardEntries.Add(card.Id.Entry);
-            SmokeLog.Event(Prefix + "delegate", new
-            {
-                @event = "delegated",
-                card = card.Id.Entry,
-                distinct_delegated = _delegatedCardEntries.Count,
-            });
-        }
-        catch (Exception e)
-        {
-            SmokeLog.Error("regression.delegate note failed: " + e.Message);
-        }
-    }
-
-    /// <summary>
-    /// Called from the card-played observer: when an AUTO-played card is one we saw delegated, the chain
-    /// completed. Emits the pass verdict once per distinct delegated card.
-    /// </summary>
-    internal static void NoteAutoPlayed(CardModel card, bool isAutoPlay)
-    {
-        try
-        {
-            if (!isAutoPlay || !_delegatedCardEntries.Contains(card.Id.Entry))
-            {
-                return;
-            }
-
-            _delegatedPlaysSeen++;
-            SmokeLog.Assert(
-                Prefix + "delegate.chain",
-                expected: true,
-                actual: true,
-                note: "delegated card " + card.Id.Entry + " was auto-played; delegated plays seen: " + _delegatedPlaysSeen);
-        }
-        catch (Exception e)
-        {
-            SmokeLog.Error("regression.delegate autoplay check failed: " + e.Message);
-        }
-    }
 
     /// <summary>True when the running build exposes ClawdAgents.IsDelegatedPlay (A/B only).</summary>
     internal static bool HasDelegation()
@@ -204,6 +201,19 @@ internal static class ClawdRegression
 
             object? value = max.Invoke(null, new object[] { player });
             int cap = value == null ? -1 : Convert.ToInt32(value);
+            // Only the A-version ruling set the cap to 60. The B version runs its own budget pipeline
+            // (ClawdTokens.DefaultMax is not its cap source), so a 30 there is correct, not a broken
+            // migration - the check would be a false failure. Detect the version by the toggle the
+            // mods expose and skip rather than assert.
+            bool isBVersion = IsVersionEnabled("Clawd.ClawdCode.B.BVersion");
+            if (isBVersion)
+            {
+                SmokeLog.Event(
+                    Prefix + "migration",
+                    new { @event = "skip", reason = "B version active; the 60-cap ruling does not apply", cap });
+                return;
+            }
+
             // The invariant: the cap must not still be the legacy 30. Assert compares values, so the
             // verdict is the boolean and the observed cap goes in the note.
             bool migrated = cap != LegacyTokenCap;
@@ -216,6 +226,24 @@ internal static class ClawdRegression
         catch (Exception e)
         {
             SmokeLog.Error("regression.migration check failed: " + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Reads a version toggle (<c>BVersion.Enabled</c> / <c>CVersion.Enabled</c>) by name. Returns false
+    /// when the type or property is absent (i.e. that version is not installed).
+    /// </summary>
+    private static bool IsVersionEnabled(string typeName)
+    {
+        try
+        {
+            Type? type = FindType(typeName);
+            PropertyInfo? prop = type?.GetProperty("Enabled", BindingFlags.Public | BindingFlags.Static);
+            return prop?.GetValue(null) is bool enabled && enabled;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -238,33 +266,6 @@ internal static class ClawdRegression
         }
 
         return null;
-    }
-}
-
-/// <summary>
-/// Watches card plays for the delegate-chain regression: a delegated card must be auto-played later.
-/// Postfix on the same engine boundary the main card observer uses, so it sees the final
-/// <c>IsAutoPlay</c> flag. Read-only.
-/// </summary>
-[HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardPlayFinished))]
-internal static class DelegateHook
-{
-    private static void Postfix(CardPlay cardPlay)
-    {
-        try
-        {
-            CardModel card = cardPlay.Card;
-            if (card?.Owner == null)
-            {
-                return;
-            }
-
-            ClawdRegression.NoteAutoPlayed(card, cardPlay.IsAutoPlay);
-        }
-        catch (Exception e)
-        {
-            SmokeLog.Error("DelegateHook failed: " + e.Message);
-        }
     }
 }
 

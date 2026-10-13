@@ -84,6 +84,10 @@ internal static class ClawdStateCheck
                 Regression.ClawdRegression.CheckTokenCap(player);
             }
 
+            // Regression: the delegate chain is verified from the pending count (a delegation that
+            // was queued must later resolve); see Regression/ClawdRegression.cs.
+            Regression.ClawdRegression.NoteQueueDepth(CallInt(_agentsCount, player) ?? 0, __instance.TurnNumber);
+
             SmokeLog.Event("clawd_state", new
             {
                 @event = "turn_start",
