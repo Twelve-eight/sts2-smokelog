@@ -51,6 +51,8 @@ public partial class MainFile : Node
                          typeof(Checks.RelicTriggeredCheck),
                          typeof(Checks.TurnCheck),
                          typeof(Checks.ClawdStateCheck),
+                         typeof(Regression.DelegateHook),
+                         typeof(Regression.ShellScreenHook),
                          typeof(Checks.GameExitCheck),
                      })
             {
@@ -63,6 +65,8 @@ public partial class MainFile : Node
                     SmokeLog.Error("hook install failed: " + patchType.Name + " -> " + e.GetType().Name + ": " + e.Message);
                 }
             }
+
+            Regression.ClawdRegression.Install();
 
             SmokeLog.Event("session", new { @event = "mod_init", mod = ModId, version = ModVersion });
             SmokeLog.Note($"hooks installed; session file {SmokeLog.SessionPath}");

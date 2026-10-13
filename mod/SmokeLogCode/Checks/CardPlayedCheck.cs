@@ -57,6 +57,10 @@ internal static class CardPlayedCheck
 
             PlayerCombatState combatState = ownerCombatState;
 
+            // Regression suite feed (see Regression/ClawdRegression.cs). Purely observational: the
+            // delegating cards are recognised by name so SmokeLog keeps its no-Clawd-dependency rule.
+            Regression.ClawdRegression.NotePlayed(card, cardPlay.IsAutoPlay);
+
             SmokeLog.Event("card_played", new
             {
                 card = card.Id.Entry,

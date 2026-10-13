@@ -40,6 +40,7 @@ namespace SmokeLog.SmokeLogCode.Checks;
 internal static class ClawdStateCheck
 {
     private static bool _probeFailedReported;
+    private static bool _migrationChecked;
 
     /// <summary>Cached Clawd entry points, resolved once on first use. Null when Clawd is absent.</summary>
     private static Type? _tokensType;
@@ -73,6 +74,14 @@ internal static class ClawdStateCheck
             if (_tokensType == null && _memoryType == null && _agentsType == null && _anomaliesType == null)
             {
                 return; // No Clawd build installed: stay silent rather than emit empty rows.
+            }
+
+            // Regression: the save migration must have raised a legacy 30 cap to 60. Checked once per
+            // session on the first observed turn (the value is stable across a run).
+            if (!_migrationChecked)
+            {
+                _migrationChecked = true;
+                Regression.ClawdRegression.CheckTokenCap(player);
             }
 
             SmokeLog.Event("clawd_state", new
