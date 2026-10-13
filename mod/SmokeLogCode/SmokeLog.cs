@@ -480,10 +480,10 @@ internal static class SmokeLog
                 sb.Append(((decimal)value).ToString(CultureInfo.InvariantCulture));
                 return;
             case TypeCode.Double:
-                sb.Append(((double)value).ToString("R", CultureInfo.InvariantCulture));
+                AppendFloating(sb, (double)value);
                 return;
             case TypeCode.Single:
-                sb.Append(((float)value).ToString("R", CultureInfo.InvariantCulture));
+                AppendFloating(sb, (float)value);
                 return;
             case TypeCode.DateTime:
                 AppendString(sb, ((DateTime)value).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
@@ -556,6 +556,32 @@ internal static class SmokeLog
         }
 
         AppendString(sb, Bounded(value.ToString()));
+    }
+
+    /// <summary>
+    /// Emits a floating-point value as valid JSON. <c>NaN</c> / <c>Infinity</c> have no JSON literal, so
+    /// they are emitted as quoted strings instead of the bare tokens that would make the line unparseable.
+    /// </summary>
+    private static void AppendFloating(StringBuilder sb, double value)
+    {
+        if (double.IsFinite(value))
+        {
+            sb.Append(value.ToString("R", CultureInfo.InvariantCulture));
+            return;
+        }
+
+        AppendString(sb, double.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
+    }
+
+    private static void AppendFloating(StringBuilder sb, float value)
+    {
+        if (float.IsFinite(value))
+        {
+            sb.Append(value.ToString("R", CultureInfo.InvariantCulture));
+            return;
+        }
+
+        AppendString(sb, float.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
     }
 
     private static void AppendString(StringBuilder sb, string? value)
