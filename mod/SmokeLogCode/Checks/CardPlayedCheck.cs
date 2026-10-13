@@ -61,7 +61,12 @@ internal static class CardPlayedCheck
             {
                 card = card.Id.Entry,
                 type = card.Type,
-                cost = card.EnergyCost.GetResolved(),
+                // The engine's own record of what this play cost. NOT card.EnergyCost.GetResolved():
+                // that re-dispatches the whole cost-hook chain a second time, after the card has
+                // resolved, and hooks gated on turn/pile state (Void Form, Brilliant Scarf) can then
+                // answer differently than they did at play time.
+                cost = cardPlay.Resources.EnergyValue,
+                energy_spent = cardPlay.Resources.EnergySpent,
                 target = cardPlay.Target?.LogName,
                 turn = combatState.TurnNumber,
                 energy = combatState.Energy,
