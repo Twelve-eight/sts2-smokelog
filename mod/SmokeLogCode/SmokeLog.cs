@@ -115,7 +115,7 @@ internal static class SmokeLog
             string path = Path.Combine(dir, sessionId + ".jsonl");
 
             // FileShare.Read lets an external tail/CI reader follow the file while the game is running.
-            var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
             {
                 AutoFlush = false,

@@ -1,0 +1,11 @@
+bin/
+obj/
+.godot/
+.tmp/
+.nuget/
+.dotnethome/
+workshop/content/
+*.dll
+*.pck
+*.pdb
+*.sha256

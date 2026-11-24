@@ -1,0 +1,22 @@
+"workshopitem"
+{
+	"appid"		"2868840"
+	"contentfolder"		"G:\\omp works\\Sts\\sts2-smokelog\\workshop\\content"
+	"previewfile"		"G:\\omp works\\Sts\\sts2-smokelog\\workshop\\preview.png"
+	"visibility"		"0"
+	"title"		"SmokeLog (结构化 JSONL 烟雾观测器)"
+	"description"		"[h1]SmokeLog[/h1]
+
+纯只读观测型诊断模组: 安装只读 Harmony 后置监听器, 在本地写出结构化 JSONL 会话日志 (包含模组初始化、检查点、出牌、能力施加、回合推进与异常行), 方便自动化烟雾测试或玩家排错判定机制行为, 不修改任何对局逻辑或存档.
+[i]Diagnostic-only observer that writes structured JSONL telemetry rows (session, checkpoint, card_played, power_applied, turn, error) via read-only Harmony postfixes without mutating gameplay.[/i]
+
+[hr]
+
+[h2]配置环境变量 / Environment variables[/h2]
+
+[list]
+[*][code]SMOKELOG_OFF=1[/code] -- 完全关闭 (不挂载任何补丁、不写日志)
+[*][code]SMOKELOG_DIR=...[/code] -- 指定 JSONL 日志输出目录 (未设置时默认输出到作者工具默认临时目录下的 smokelog 子目录)
+[/list]"
+	"changenote"		"v0.1.0: 首次公开工坊发布, 适配 v0.113.1."
+}
