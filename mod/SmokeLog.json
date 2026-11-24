@@ -2,7 +2,7 @@
   "id": "SmokeLog",
   "name": "SmokeLog",
   "author": "omp",
-  "description": "Diagnostic-only observer: writes a structured JSONL session log (session/checkpoint/card_played/power_applied/turn/error rows) so smoke tests can decide whether a game-version mechanic behaved as expected. Installs postfix-only Harmony observers that read engine state and never mutate gameplay, and registers no run content (no cards, relics, potions, events or characters). Disabled entirely when the environment variable SMOKELOG_OFF is exactly \"1\" (no patches installed, no file written). Output directory defaults to G:\\omp works\\.tmp\\smokelog and can be overridden with SMOKELOG_DIR. Remove when diagnosis is done.",
+  "description": "Diagnostic-only observer: writes a structured JSONL session log (session/checkpoint/card_played/power_applied/turn/error rows) so smoke tests can decide whether a game-version mechanic behaved as expected. Installs postfix-only Harmony observers that read engine state and never mutate gameplay, and registers no run content (no cards, relics, potions, events or characters). Disabled entirely when the environment variable SMOKELOG_OFF is exactly \"1\" (no patches installed, no file written). Output directory defaults to <user_data>/smokelog and can be overridden with SMOKELOG_DIR. Remove when diagnosis is done.",
   "version": "0.1.0",
   "min_game_version": "0.113.0",
   "has_pck": false,

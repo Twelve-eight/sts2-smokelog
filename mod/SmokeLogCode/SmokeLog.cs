@@ -23,7 +23,8 @@ namespace SmokeLog.SmokeLogCode;
 /// plus kind-specific fields. JSON is built by hand (no JSON library: sts2.dll exposes none publicly).
 ///
 /// Config (environment variables, read once in <see cref="Init"/>):
-///   SMOKELOG_DIR - output directory. Default "G:\omp works\.tmp\smokelog" (never C:). Used verbatim.
+///   SMOKELOG_DIR - output directory. Defaults to <c>OS.GetUserDataDir()/smokelog</c>
+///                  (falls back to <c>AppContext.BaseDirectory/smokelog</c> outside Godot).
 ///   SMOKELOG_OFF - exactly "1" (ordinal) disables everything: no patches installed, no file created.
 ///                  Unset or any other value keeps the mod enabled.
 ///
@@ -48,7 +49,23 @@ internal static class SmokeLog
 {
     internal const string DirEnvVar = "SMOKELOG_DIR";
     internal const string OffEnvVar = "SMOKELOG_OFF";
-    internal const string DefaultDir = @"G:\omp works\.tmp\smokelog";
+
+    internal static string ResolveDefaultDir()
+    {
+        try
+        {
+            string userData = Godot.OS.GetUserDataDir();
+            if (!string.IsNullOrWhiteSpace(userData))
+            {
+                return Path.Combine(userData, "smokelog");
+            }
+        }
+        catch
+        {
+            // Offline host / probe processes have no Godot runtime; fall back locally.
+        }
+        return Path.Combine(AppContext.BaseDirectory, "smokelog");
+    }
 
     /// <summary>Per-session row cap; on reaching it a single "log truncated" row is written and writing stops.</summary>
     internal const int MaxLinesPerSession = 50000;
@@ -105,7 +122,7 @@ internal static class SmokeLog
             }
 
             string? configured = Environment.GetEnvironmentVariable(DirEnvVar);
-            string dir = string.IsNullOrWhiteSpace(configured) ? DefaultDir : configured!;
+            string dir = string.IsNullOrWhiteSpace(configured) ? ResolveDefaultDir() : configured!;
 
             Directory.CreateDirectory(dir);
 
