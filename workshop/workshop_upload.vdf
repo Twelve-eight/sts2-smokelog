@@ -18,5 +18,5 @@
 [*][code]SMOKELOG_OFF=1[/code] -- 完全关闭 (不挂载任何补丁、不写日志)
 [*][code]SMOKELOG_DIR=...[/code] -- 指定 JSONL 日志输出目录 (未设置时默认输出到游戏用户数据目录下的 smokelog 子目录)
 [/list]"
-	"changenote"		"v0.1.0: 首次公开工坊发布, 适配 v0.113.1."
+	"changenote"		"v0.1.0: 首次公开工坊发布, 适配 v0.114.0."
 }
