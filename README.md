@@ -4,7 +4,7 @@
 
 > **English**: Diagnostic-only observer that writes structured JSONL telemetry rows via read-only Harmony postfixes without mutating gameplay, saves, or pools.
 
-- **Current Version**: `0.1.1`（rebuilt & verified against Slay the Spire 2 **`v0.114.0`**, `min_game_version: 0.113.0`）
+- **Current Version**: `0.1.1`（built & verified against Slay the Spire 2 **`v0.114.0`**; `min_game_version: 0.113.0` is retained from earlier releases and **has not been runtime-verified on pre-`0.114.0` hosts (`[U]`)** — players on older game builds should upgrade to `v0.114.0` if load issues occur）
 - **Steam Workshop**: [3846650357](https://steamcommunity.com/sharedfiles/filedetails/?id=3846650357)
 - **Runtime Dependencies**: 无（不依赖 BaseLib）
 
